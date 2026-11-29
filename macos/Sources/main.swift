@@ -3,7 +3,8 @@ import Cocoa
 class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var keyManager: KeyTapManager?
-    var vnchIcon: NSImage?
+    var vnIcon: NSImage?
+    var enIcon: NSImage?
     var dashboardWindow: NSWindow?
 
     // Lưu cấu hình bền vững qua UserDefaults
@@ -97,11 +98,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func loadIcons() {
-        if let imagePath = Bundle.main.path(forResource: "flag_vnch", ofType: "png") {
-            let img = NSImage(contentsOfFile: imagePath)
+        if let vnPath = Bundle.main.path(forResource: "vncharkey_v", ofType: "png") {
+            let img = NSImage(contentsOfFile: vnPath)
             img?.size = NSSize(width: 18, height: 18)
             img?.isTemplate = false
-            self.vnchIcon = img
+            self.vnIcon = img
+        }
+        if let enPath = Bundle.main.path(forResource: "vncharkey_e", ofType: "png") {
+            let img = NSImage(contentsOfFile: enPath)
+            img?.size = NSSize(width: 18, height: 18)
+            img?.isTemplate = false
+            self.enIcon = img
         }
     }
 
@@ -539,16 +546,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func updateStatusButton() {
         guard let button = statusItem?.button else { return }
         if keyManager?.isEnabled ?? true {
-            if let icon = self.vnchIcon {
+            if let icon = self.vnIcon {
                 button.image = icon
                 button.title = " V"
             } else {
                 button.image = nil
-                button.title = "🟨 V"
+                button.title = "V"
             }
         } else {
-            button.image = nil
-            button.title = "🇬🇧 E"
+            if let icon = self.enIcon {
+                button.image = icon
+                button.title = " E"
+            } else {
+                button.image = nil
+                button.title = "E"
+            }
         }
     }
 
