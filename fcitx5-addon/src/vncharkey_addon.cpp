@@ -1758,6 +1758,7 @@ void VnCharKeyEngine::keyEvent(const fcitx::InputMethodEntry &entry, fcitx::KeyE
 
     auto now = std::chrono::steady_clock::now();
     double timestamp_ms = std::chrono::duration<double, std::milli>(now.time_since_epoch()).count();
+    (void)timestamp_ms;
 
     size_t out_backspaces = 0;
     char* out_commit = nullptr;
