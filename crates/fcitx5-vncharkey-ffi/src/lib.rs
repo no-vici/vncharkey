@@ -134,6 +134,47 @@ pub unsafe extern "C" fn fcitx5_vncharkey_handle_backspace(ctx: *mut Fcitx5VnCha
     }
 }
 
+/// LabanKey-style post-commit caret editing.
+/// Returns `true` if `caret_back` matched a committed word and an edit was produced.
+#[no_mangle]
+pub unsafe extern "C" fn fcitx5_vncharkey_edit_at_caret(
+    ctx: *mut Fcitx5VnCharKeyContext,
+    caret_back: usize,
+    ch: u32,
+    out_backspaces: *mut usize,
+    out_forward_deletes: *mut usize,
+    out_commit: *mut *mut c_char,
+    out_new_caret_back: *mut usize,
+) -> bool {
+    if ctx.is_null() {
+        return false;
+    }
+    let ctx = &mut *ctx;
+    let Some(c) = char::from_u32(ch) else {
+        return false;
+    };
+    let Some(edit) = ctx.engine.edit_at_caret_diff(caret_back, c) else {
+        return false;
+    };
+    if !out_backspaces.is_null() {
+        *out_backspaces = edit.backspaces;
+    }
+    if !out_forward_deletes.is_null() {
+        *out_forward_deletes = edit.forward_deletes;
+    }
+    if !out_new_caret_back.is_null() {
+        *out_new_caret_back = edit.new_caret_back;
+    }
+    if !out_commit.is_null() {
+        if let Ok(c_str) = CString::new(edit.commit_text) {
+            *out_commit = c_str.into_raw();
+        } else {
+            *out_commit = std::ptr::null_mut();
+        }
+    }
+    true
+}
+
 /// Returns the active composing word in the engine.
 /// Must be freed with `fcitx5_vncharkey_free_string`.
 #[no_mangle]
@@ -761,6 +802,29 @@ pub unsafe extern "C" fn fcitx5_vncharkey_set_auto_capitalize(
 ) {
     if !ctx.is_null() {
         (*ctx).engine.set_auto_capitalize(enabled);
+    }
+}
+
+/// Enables or disables automatic space insertion after sentence-ending punctuation (`.`, `?`, `!`).
+#[no_mangle]
+pub unsafe extern "C" fn fcitx5_vncharkey_set_auto_space_after_punctuation(
+    ctx: *mut Fcitx5VnCharKeyContext,
+    enabled: bool,
+) {
+    if !ctx.is_null() {
+        (*ctx).engine.set_auto_space_after_punctuation(enabled);
+    }
+}
+
+/// Returns whether automatic space insertion after punctuation is enabled.
+#[no_mangle]
+pub unsafe extern "C" fn fcitx5_vncharkey_get_auto_space_after_punctuation(
+    ctx: *const Fcitx5VnCharKeyContext,
+) -> bool {
+    if !ctx.is_null() {
+        (*ctx).engine.auto_space_after_punctuation()
+    } else {
+        false
     }
 }
 
