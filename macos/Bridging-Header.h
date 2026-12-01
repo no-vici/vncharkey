@@ -181,7 +181,7 @@ int fcitx5_vncharkey_cycle_text_case(
 /// Results are formatted as lines of `symbol\t:shortcode:\n`.
 /// Must be freed with `fcitx5_vncharkey_free_string`.
 char* fcitx5_vncharkey_search_symbols(const char* query, uint32_t limit);
-bool fcitx5_vncharkey_edit_at_caret(void* ctx, size_t caret_back, uint32_t ch, size_t* out_backspaces, size_t* out_forward_deletes, char** out_commit, size_t* out_new_caret_back);
+bool fcitx5_vncharkey_edit_at_caret(Fcitx5VnCharKeyContext* ctx, size_t caret_back, uint32_t ch, size_t* out_backspaces, size_t* out_forward_deletes, char** out_commit, size_t* out_new_caret_back);
 
 #ifdef __cplusplus
 }
