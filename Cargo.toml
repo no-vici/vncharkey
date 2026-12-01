@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/vncharkey-core",
+    "crates/vncharkey-host",
     "crates/fcitx5-vncharkey-ffi",
     "crates/vncharkey-settings",
     "crates/vncharkey-dev",
