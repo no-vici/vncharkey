@@ -5,6 +5,7 @@ members = [
     "crates/fcitx5-vncharkey-ffi",
     "crates/vncharkey-settings",
     "crates/vncharkey-dev",
+    "crates/vncharkey-jni",
 ]
 exclude = [
     "windows",
