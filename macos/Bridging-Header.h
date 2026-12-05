@@ -27,7 +27,7 @@ void fcitx5_vncharkey_free_string(char* s);
 void fcitx5_vncharkey_reset(Fcitx5VnCharKeyContext* ctx);
 
 /// Handles physical Backspace pressed by the user.
-void fcitx5_vncharkey_handle_backspace(Fcitx5VnCharKeyContext* ctx);
+bool fcitx5_vncharkey_handle_backspace(Fcitx5VnCharKeyContext* ctx);
 
 /// Checks whether the engine has an active composing word.
 bool fcitx5_vncharkey_has_active_word(Fcitx5VnCharKeyContext* ctx);
