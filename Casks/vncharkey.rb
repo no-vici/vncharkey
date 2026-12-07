@@ -1,6 +1,6 @@
 cask "vncharkey" do
   version "0.5.0"
-  sha256 "decb4c0e02ff58ed023c405530b7825f5a9654ce08a2d6451852f55ce44f2f72"
+  sha256 "02b0278c8b8bb54bd10d7c67ef963c932dcec5ffecad9a3f6fcf0bed1242a0d3"
 
   url "https://github.com/no-vici/vncharkey/releases/download/v#{version}/VnCharKey-#{version}.dmg"
   name "VnCharKey"
