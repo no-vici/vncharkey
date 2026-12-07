@@ -929,6 +929,16 @@ pub unsafe extern "C" fn fcitx5_vncharkey_set_sentence_momentum(
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn fcitx5_vncharkey_set_allow_foreign_consonants(
+    ctx: *mut Fcitx5VnCharKeyContext,
+    enabled: bool,
+) {
+    if !ctx.is_null() {
+        (*ctx).engine.set_allow_foreign_consonants(enabled);
+    }
+}
+
 /// Returns whether Sentence Momentum is enabled.
 ///
 /// # Safety

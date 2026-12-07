@@ -119,6 +119,7 @@ bool fcitx5_vncharkey_get_developer_mode(Fcitx5VnCharKeyContext* ctx);
 void fcitx5_vncharkey_set_allow_vietnamese_in_backtick(Fcitx5VnCharKeyContext* ctx, bool enabled);
 bool fcitx5_vncharkey_get_allow_vietnamese_in_backtick(const Fcitx5VnCharKeyContext* ctx);
 void fcitx5_vncharkey_set_sentence_momentum(Fcitx5VnCharKeyContext* ctx, bool enabled);
+void fcitx5_vncharkey_set_allow_foreign_consonants(Fcitx5VnCharKeyContext* ctx, bool enabled);
 bool fcitx5_vncharkey_get_sentence_momentum(const Fcitx5VnCharKeyContext* ctx);
 void fcitx5_vncharkey_set_math_context(Fcitx5VnCharKeyContext* ctx, bool enabled);
 bool fcitx5_vncharkey_get_math_context(const Fcitx5VnCharKeyContext* ctx);
