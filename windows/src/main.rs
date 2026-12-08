@@ -2417,7 +2417,10 @@ Start-Process -FilePath $batch -WindowStyle Hidden;
         }
     }
 
-    unsafe fn add_tray_icon(hwnd: HWND) {
+    static WM_TASKBARCREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    const TRAY_RETRY_TIMER_ID: usize = 9001;
+
+    unsafe fn add_tray_icon(hwnd: HWND) -> bool {
         let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
         nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
         nid.hWnd = hwnd;
@@ -2431,7 +2434,7 @@ Start-Process -FilePath $batch -WindowStyle Hidden;
             nid.szTip[i] = ch;
         }
 
-        Shell_NotifyIconW(NIM_ADD, &nid);
+        Shell_NotifyIconW(NIM_ADD, &nid) != 0
     }
 
     unsafe fn update_tray_tooltip(hwnd: HWND, enabled: bool, method: InputMethod) {
@@ -3230,12 +3233,41 @@ Start-Process -FilePath $batch -WindowStyle Hidden;
                 });
                 0
             }
+            WM_TIMER => {
+                if wparam == TRAY_RETRY_TIMER_ID {
+                    if add_tray_icon(hwnd) {
+                        windows_sys::Win32::UI::WindowsAndMessaging::KillTimer(hwnd, TRAY_RETRY_TIMER_ID);
+                        STATE.with(|s| {
+                            if let Ok(st) = s.try_borrow() {
+                                update_tray_tooltip(hwnd, st.enabled, st.method);
+                            }
+                        });
+                    }
+                    return 0;
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
             WM_DESTROY => {
                 remove_tray_icon(hwnd);
                 PostQuitMessage(0);
                 0
             }
-            _ => DefWindowProcW(hwnd, msg, wparam, lparam),
+            _ => {
+                let tb_msg = WM_TASKBARCREATED.load(std::sync::atomic::Ordering::Relaxed);
+                if tb_msg != 0 && msg == tb_msg {
+                    if !add_tray_icon(hwnd) {
+                        windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(hwnd, TRAY_RETRY_TIMER_ID, 1000, None);
+                    } else {
+                        STATE.with(|s| {
+                            if let Ok(st) = s.try_borrow() {
+                                update_tray_tooltip(hwnd, st.enabled, st.method);
+                            }
+                        });
+                    }
+                    return 0;
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
+            }
         }
     }
 
@@ -3378,7 +3410,13 @@ Start-Process -FilePath $batch -WindowStyle Hidden;
                 st.hwnd = hwnd;
             }
         });
-        add_tray_icon(hwnd);
+        let tb_msg_name = to_wstring("TaskbarCreated");
+        let tb_msg = windows_sys::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW(tb_msg_name.as_ptr());
+        WM_TASKBARCREATED.store(tb_msg, std::sync::atomic::Ordering::Relaxed);
+
+        if !add_tray_icon(hwnd) {
+            windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(hwnd, TRAY_RETRY_TIMER_ID, 1000, None);
+        }
         // Event-driven filesystem watcher (0% CPU when idle) for macros.conf changes
         let hwnd_watch = hwnd as usize;
         std::thread::spawn(move || {

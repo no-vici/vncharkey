@@ -183,12 +183,22 @@ function M.setup()
     callback = M.fcitx2en,
   })
 
+  -- Regaining focus in Normal mode: ensure IME is turned off
+  vim.api.nvim_create_autocmd("FocusGained", {
+    group = augroup,
+    callback = function()
+      if vim.fn.mode() == "n" then
+        M.fcitx2en()
+      end
+    end,
+  })
+
   -- If currently in Normal mode when loaded, ensure IME is turned off to prevent keystroke leakage
   if vim.fn.mode() == "n" then
     M.fcitx2en()
   end
 
-  vim.notify("🟡 [VnCharKey] Đã nạp thành công bộ tích hợp Neovim! (Zero-latency modal sync active)", vim.log.levels.INFO)
+  vim.notify("🟡 [VnCharKey] Đã nạp thành công! (Modal sync active)", vim.log.levels.INFO)
 end
 
 -- Alias load() to setup() for intuitive user calling
