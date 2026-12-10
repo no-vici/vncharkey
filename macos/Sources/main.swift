@@ -127,7 +127,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             defaults.set(false, forKey: "vncharkey.quick_telex") // Cho phép gõ nhanh phụ âm kép
             defaults.set(false, forKey: "vncharkey.quick_start") // Phụ âm đầu nhanh
             defaults.set(false, forKey: "vncharkey.quick_end")   // Phụ âm cuối nhanh
-            defaults.set(0, forKey: "vncharkey.w2u")            // W -> ư (Không ở đầu từ)
+            defaults.set(2, forKey: "vncharkey.w2u")            // W -> ư (Tắt mặc định)
             defaults.set(0, forKey: "vncharkey.idleTimeout")  // Mặc định tắt (0ms) để không ngắt gõ dấu VNI / flip word khi dừng tay
             defaults.set(true, forKey: "vncharkey.perApp")     // Mặc định nhớ trạng thái theo từng ứng dụng
             saveCustomShortcut(.defaultShortcut)
