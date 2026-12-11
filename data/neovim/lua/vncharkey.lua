@@ -198,11 +198,11 @@ function M.setup()
     M.fcitx2en()
   end
 
-  vim.notify("🟡 [VnCharKey] Đã nạp thành công! (Modal sync active)", vim.log.levels.INFO)
+  vim.notify("🟡 [VnCharKey]: Modal sync active!", vim.log.levels.INFO)
+
 end
 
 -- Alias load() to setup() for intuitive user calling
 M.load = M.setup
 
 return M
-
