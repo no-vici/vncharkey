@@ -116,8 +116,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             defaults.set(true, forKey: "vncharkey.autoRestore") // Tự động khôi phục Tiếng Anh
             defaults.set(true, forKey: "vncharkey.macro")       // Bật Gõ Tắt
             defaults.set(true, forKey: "vncharkey.dictionary")  // Bật Từ Điển Cá Nhân
-            defaults.set(true, forKey: "vncharkey.habitLearning") // Bật Học thói quen sửa từ
-            defaults.set(4, forKey: "vncharkey.habitThreshold")   // Ngưỡng sửa/xoá (mặc định 4)
+            defaults.set(false, forKey: "vncharkey.habitLearning") // Tắt mặc định Học thói quen sửa từ
+            defaults.set(0, forKey: "vncharkey.habitThreshold")   // Ngưỡng sửa/xoá (mặc định 0)
             defaults.set(true, forKey: "vncharkey.escRestore")  // Bấm Esc hoàn nguyên từ
             defaults.set(1, forKey: "vncharkey.toneStyle")      // Dấu cũ (hòa, ủy)
             defaults.set(0, forKey: "vncharkey.charset")        // Unicode dựng sẵn NFC
@@ -149,9 +149,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         km.setAutoRestore(defaults.bool(forKey: "vncharkey.autoRestore"))
         km.setMacroEnabled(defaults.bool(forKey: "vncharkey.macro"))
         km.setDictionaryEnabled(defaults.bool(forKey: "vncharkey.dictionary"))
-        let habitLearningVal = defaults.object(forKey: "vncharkey.habitLearning") != nil ? defaults.bool(forKey: "vncharkey.habitLearning") : true
+        let habitLearningVal = defaults.object(forKey: "vncharkey.habitLearning") != nil ? defaults.bool(forKey: "vncharkey.habitLearning") : false
         km.setHabitLearningEnabled(habitLearningVal)
-        let habitThresholdVal = defaults.object(forKey: "vncharkey.habitThreshold") != nil ? UInt32(defaults.integer(forKey: "vncharkey.habitThreshold")) : 4
+        let habitThresholdVal = defaults.object(forKey: "vncharkey.habitThreshold") != nil ? UInt32(defaults.integer(forKey: "vncharkey.habitThreshold")) : 0
         km.setHabitPromoteThreshold(habitThresholdVal)
         km.escRestoreEnabled = defaults.bool(forKey: "vncharkey.escRestore")
         let toneStyleVal = defaults.object(forKey: "vncharkey.toneStyle") != nil ? UInt32(defaults.integer(forKey: "vncharkey.toneStyle")) : 1
@@ -2149,7 +2149,7 @@ class VnCharKeyIPCServer {
                 let trimmedCmd = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
                 let reply: String
                 if trimmedCmd == "status" {
-                    let enabled = UserDefaults.standard.object(forKey: "vncharkey.enabled") as? Bool ?? true
+                    let enabled = self.keyManager?.isEnabled ?? true
                     reply = enabled ? "ON\n" : "OFF\n"
                 } else {
                     reply = "OK\n"
