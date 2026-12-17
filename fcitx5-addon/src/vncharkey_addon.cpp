@@ -133,6 +133,9 @@ VnCharKeyEngine::VnCharKeyEngine(fcitx::AddonManager* manager)
     if (manager_ && manager_->instance()) {
         auto& uiMgr = manager_->instance()->userInterfaceManager();
         if (statusAction_) uiMgr.registerAction("vncharkey-status", statusAction_.get());
+        if (actionMethodAuto_) uiMgr.registerAction("vncharkey-method-auto", actionMethodAuto_.get());
+        if (actionMethodTelex_) uiMgr.registerAction("vncharkey-method-telex", actionMethodTelex_.get());
+        if (actionMethodVni_) uiMgr.registerAction("vncharkey-method-vni", actionMethodVni_.get());
         if (actionOutputModeDirect_) uiMgr.registerAction("vncharkey-mode-direct", actionOutputModeDirect_.get());
         if (actionOutputModePreedit_) uiMgr.registerAction("vncharkey-mode-preedit", actionOutputModePreedit_.get());
         if (actionPreeditTooltip_) uiMgr.registerAction("vncharkey-preedit-tooltip", actionPreeditTooltip_.get());
@@ -148,6 +151,9 @@ VnCharKeyEngine::~VnCharKeyEngine() {
     if (manager_ && manager_->instance()) {
         auto& uiMgr = manager_->instance()->userInterfaceManager();
         if (statusAction_) uiMgr.unregisterAction(statusAction_.get());
+        if (actionMethodAuto_) uiMgr.unregisterAction(actionMethodAuto_.get());
+        if (actionMethodTelex_) uiMgr.unregisterAction(actionMethodTelex_.get());
+        if (actionMethodVni_) uiMgr.unregisterAction(actionMethodVni_.get());
         if (actionOutputModeDirect_) uiMgr.unregisterAction(actionOutputModeDirect_.get());
         if (actionOutputModePreedit_) uiMgr.unregisterAction(actionOutputModePreedit_.get());
         if (actionPreeditTooltip_) uiMgr.unregisterAction(actionPreeditTooltip_.get());
@@ -607,6 +613,9 @@ void VnCharKeyEngine::activate(const fcitx::InputMethodEntry &entry, fcitx::Inpu
 
         updateActionState(ic);
         ic->statusArea().clearGroup(fcitx::StatusGroup::InputMethod);
+        if (actionMethodAuto_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodAuto_.get());
+        if (actionMethodTelex_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodTelex_.get());
+        if (actionMethodVni_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodVni_.get());
         if (actionOutputModeDirect_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionOutputModeDirect_.get());
         if (actionOutputModePreedit_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionOutputModePreedit_.get());
         if (actionPreeditTooltip_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionPreeditTooltip_.get());
