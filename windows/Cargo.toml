@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 vncharkey-core = { path = "../crates/vncharkey-core" }
+fcitx5-vncharkey-settings = { path = "../crates/vncharkey-settings" }
+eframe = "0.31.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
