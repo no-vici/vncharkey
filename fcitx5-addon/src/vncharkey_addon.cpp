@@ -97,26 +97,14 @@ static void updateSymbolCandidates(fcitx::InputContext* ic, void* ctx, const cha
 }
 
 static void launchVnCharKeySettings() {
-    // 1. Try absolute standard path first with posix_spawnp (avoids PATH environment issues)
-    pid_t pid;
-    char* const argv1[] = {(char*)"fcitx5-vncharkey-settings", nullptr};
-    if (posix_spawnp(&pid, "/usr/bin/fcitx5-vncharkey-settings", nullptr, nullptr, argv1, environ) == 0) {
+    if (::access("/usr/bin/fcitx5-vncharkey-settings", X_OK) == 0) {
+        fcitx::startProcess({"/usr/bin/fcitx5-vncharkey-settings"});
         return;
     }
-    char* const argv2[] = {(char*)"vncharkey-settings", nullptr};
-    if (posix_spawnp(&pid, "/usr/bin/vncharkey-settings", nullptr, nullptr, argv2, environ) == 0) {
+    if (::access("/usr/local/bin/fcitx5-vncharkey-settings", X_OK) == 0) {
+        fcitx::startProcess({"/usr/local/bin/fcitx5-vncharkey-settings"});
         return;
     }
-
-    // 2. Try looking up in PATH
-    if (posix_spawnp(&pid, "fcitx5-vncharkey-settings", nullptr, nullptr, argv1, environ) == 0) {
-        return;
-    }
-    if (posix_spawnp(&pid, "vncharkey-settings", nullptr, nullptr, argv2, environ) == 0) {
-        return;
-    }
-
-    // 3. Last fallback: fcitx::startProcess
     fcitx::startProcess({"fcitx5-vncharkey-settings"});
 }
 
@@ -133,6 +121,7 @@ VnCharKeyEngine::VnCharKeyEngine(fcitx::AddonManager* manager)
     if (manager_ && manager_->instance()) {
         auto& uiMgr = manager_->instance()->userInterfaceManager();
         if (statusAction_) uiMgr.registerAction("vncharkey-status", statusAction_.get());
+        if (actionMethodParent_) uiMgr.registerAction("vncharkey-input-methods", actionMethodParent_.get());
         if (actionMethodAuto_) uiMgr.registerAction("vncharkey-method-auto", actionMethodAuto_.get());
         if (actionMethodTelex_) uiMgr.registerAction("vncharkey-method-telex", actionMethodTelex_.get());
         if (actionMethodVni_) uiMgr.registerAction("vncharkey-method-vni", actionMethodVni_.get());
@@ -151,6 +140,7 @@ VnCharKeyEngine::~VnCharKeyEngine() {
     if (manager_ && manager_->instance()) {
         auto& uiMgr = manager_->instance()->userInterfaceManager();
         if (statusAction_) uiMgr.unregisterAction(statusAction_.get());
+        if (actionMethodParent_) uiMgr.unregisterAction(actionMethodParent_.get());
         if (actionMethodAuto_) uiMgr.unregisterAction(actionMethodAuto_.get());
         if (actionMethodTelex_) uiMgr.unregisterAction(actionMethodTelex_.get());
         if (actionMethodVni_) uiMgr.unregisterAction(actionMethodVni_.get());
@@ -205,7 +195,13 @@ void VnCharKeyEngine::setupStatusMenu() {
     statusMenu_ = std::make_unique<fcitx::Menu>();
     statusAction_->setMenu(statusMenu_.get());
 
-    // 1. Input Method Group in Quick Menu
+    // 1. Input Method Group in Quick Menu (collapsible submenu)
+    actionMethodParent_ = std::make_unique<fcitx::SimpleAction>();
+    actionMethodParent_->setShortText("Input Methods");
+    actionMethodParent_->setLongText("Chọn kiểu gõ (Input Methods)...");
+    methodSubMenu_ = std::make_unique<fcitx::Menu>();
+    actionMethodParent_->setMenu(methodSubMenu_.get());
+
     actionMethodAuto_ = std::make_unique<fcitx::SimpleAction>();
     actionMethodAuto_->setCheckable(true);
     actionMethodAuto_->setLongText("Kiểu gõ: Tự Động (Auto Telex & VNI)");
@@ -218,7 +214,7 @@ void VnCharKeyEngine::setupStatusMenu() {
             ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
         }
     }));
-    statusMenu_->addAction(actionMethodAuto_.get());
+    methodSubMenu_->addAction(actionMethodAuto_.get());
 
     actionMethodTelex_ = std::make_unique<fcitx::SimpleAction>();
     actionMethodTelex_->setCheckable(true);
@@ -232,7 +228,7 @@ void VnCharKeyEngine::setupStatusMenu() {
             ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
         }
     }));
-    statusMenu_->addAction(actionMethodTelex_.get());
+    methodSubMenu_->addAction(actionMethodTelex_.get());
 
     actionMethodVni_ = std::make_unique<fcitx::SimpleAction>();
     actionMethodVni_->setCheckable(true);
@@ -246,7 +242,8 @@ void VnCharKeyEngine::setupStatusMenu() {
             ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
         }
     }));
-    statusMenu_->addAction(actionMethodVni_.get());
+    methodSubMenu_->addAction(actionMethodVni_.get());
+    statusMenu_->addAction(actionMethodParent_.get());
 
     // Separator 1
     actionSeparator1_ = std::make_unique<fcitx::SimpleAction>();
@@ -613,9 +610,7 @@ void VnCharKeyEngine::activate(const fcitx::InputMethodEntry &entry, fcitx::Inpu
 
         updateActionState(ic);
         ic->statusArea().clearGroup(fcitx::StatusGroup::InputMethod);
-        if (actionMethodAuto_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodAuto_.get());
-        if (actionMethodTelex_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodTelex_.get());
-        if (actionMethodVni_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodVni_.get());
+        if (actionMethodParent_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionMethodParent_.get());
         if (actionOutputModeDirect_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionOutputModeDirect_.get());
         if (actionOutputModePreedit_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionOutputModePreedit_.get());
         if (actionPreeditTooltip_) ic->statusArea().addAction(fcitx::StatusGroup::InputMethod, actionPreeditTooltip_.get());
