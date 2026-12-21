@@ -576,9 +576,11 @@ public class KeyTapManager {
         }
     }
 
-    public func setDebugLogging(_ enabled: Bool) {
+    public func setDebugLogging(_ enabled: Bool, customPath: String? = nil) {
         if let engine = self.engine {
-            let logPath = "\(NSHomeDirectory())/Library/Logs/VnCharKey/vncharkey-debug.log"
+            let trimmed = (customPath ?? UserDefaults.standard.string(forKey: "vncharkey.debugLogPath") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let logPath = trimmed.isEmpty ? "\(NSHomeDirectory())/vncharkey-debug.log" : trimmed
             logPath.withCString { ptr in
                 fcitx5_vncharkey_set_debug_logging(engine, enabled, ptr)
             }
