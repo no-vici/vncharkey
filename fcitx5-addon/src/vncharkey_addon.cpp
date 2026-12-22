@@ -45,6 +45,8 @@ public:
         ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
     }
 
+    const std::string& symbol() const { return symbol_; }
+
 private:
     void* engine_ctx_;
     std::string symbol_;
@@ -883,6 +885,174 @@ void VnCharKeyEngine::setOutputModeForContext(fcitx::InputContext* ic, const std
     saveConfig();
 }
 
+void VnCharKeyEngine::checkDirectHealth(fcitx::InputContext* ic, void* ctx) {
+    if (!ic || !ctx) return;
+
+    const std::string prog = ic->program();
+    if (prog.empty() || prog == "gnome-shell") return;
+
+    const auto now = std::chrono::steady_clock::now();
+    auto& timestamps = direct_mismatches_[prog];
+    timestamps.erase(
+        std::remove_if(timestamps.begin(), timestamps.end(),
+                       [now](const auto& when) {
+                           return (now - when) > std::chrono::seconds(60);
+                       }),
+        timestamps.end());
+
+    if (!ic->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) return;
+    const auto& surrounding = ic->surroundingText();
+    if (!surrounding.isValid() || surrounding.cursor() != surrounding.anchor() ||
+        surrounding.cursor() <= 0) {
+        return;
+    }
+
+    char* cur = fcitx5_vncharkey_get_current_word(ctx);
+    if (!cur || cur[0] == '\0') {
+        if (cur) fcitx5_vncharkey_free_string(cur);
+        return;
+    }
+    std::string expected(cur);
+    fcitx5_vncharkey_free_string(cur);
+
+    // Extract UTF-8 prefix before the cursor position (in code points).
+    const std::string& full_text = surrounding.text();
+    size_t byte_cursor = 0;
+    size_t char_count = 0;
+    const size_t target_cursor = static_cast<size_t>(surrounding.cursor());
+    while (byte_cursor < full_text.size() && char_count < target_cursor) {
+        const unsigned char c = static_cast<unsigned char>(full_text[byte_cursor]);
+        size_t len = 1;
+        if ((c & 0xE0) == 0xC0) len = 2;
+        else if ((c & 0xF0) == 0xE0) len = 3;
+        else if ((c & 0xF8) == 0xF0) len = 4;
+        byte_cursor = std::min(byte_cursor + len, full_text.size());
+        ++char_count;
+    }
+
+    if (byte_cursor >= expected.size() &&
+        full_text.compare(byte_cursor - expected.size(), expected.size(), expected) == 0) {
+        return;
+    }
+
+    // Document does not match expected composing text: reset composition and record mismatch.
+    timestamps.push_back(now);
+    fcitx5_vncharkey_reset(ctx);
+
+    if (timestamps.size() >= 3) {
+        std::string base_prog = prog;
+        auto last_slash = base_prog.find_last_of('/');
+        if (last_slash != std::string::npos) {
+            base_prog = base_prog.substr(last_slash + 1);
+        }
+        app_output_modes_[prog] = "Preedit";
+        app_output_modes_[base_prog] = "Preedit";
+        if (config_remember_app_mode_) {
+            saveAppModes();
+        }
+        last_learned_app_ = prog;
+        last_learned_at_ = static_cast<int64_t>(std::time(nullptr));
+        timestamps.clear();
+        FCITX_INFO() << "VnCharKey: auto-switched " << prog
+                     << " to Preedit mode after 3 surroundingText mismatches in 60s";
+        publishStatus(ic, "Preedit", "auto-learned: 3 surroundingText mismatches in 60s");
+    }
+}
+
+static std::string jsonEscapeSimple(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        if (c == '"' || c == '\\') {
+            out.push_back('\\');
+            out.push_back(c);
+        } else if (c == '\n') {
+            out += "\\n";
+        } else if (c == '\r') {
+            out += "\\r";
+        } else if (c == '\t') {
+            out += "\\t";
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+void VnCharKeyEngine::publishStatus(fcitx::InputContext* ic, const std::string& mode, const std::string& reason) {
+    if (!ic) return;
+    const std::string prog = ic->program();
+    if (prog.empty() || prog == "gnome-shell") return;
+
+    const bool cap = ic->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText);
+    const bool valid = cap && ic->surroundingText().isValid();
+    size_t recent = 0;
+    if (auto it = direct_mismatches_.find(prog); it != direct_mismatches_.end()) {
+        recent = it->second.size();
+    }
+
+    const std::string key = prog + '|' + mode + '|' + reason + '|' + (cap ? '1' : '0') +
+                            (valid ? '1' : '0') + std::to_string(recent) + last_learned_app_;
+    const auto now = std::chrono::steady_clock::now();
+    if (key == last_status_key_ && (now - last_status_write_) < std::chrono::seconds(5)) {
+        return;
+    }
+    last_status_key_ = key;
+    last_status_write_ = now;
+
+    const char* home = getenv("HOME");
+    if (!home) return;
+    std::string dir = std::string(home) + "/.config/fcitx5/conf";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::string path = dir + "/vncharkey-status.json";
+
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) return;
+    out << "{\n"
+        << "  \"program\": \"" << jsonEscapeSimple(prog) << "\",\n"
+        << "  \"mode\": \"" << jsonEscapeSimple(mode) << "\",\n"
+        << "  \"reason\": \"" << jsonEscapeSimple(reason) << "\",\n"
+        << "  \"surrounding_capability\": " << (cap ? "true" : "false") << ",\n"
+        << "  \"surrounding_valid\": " << (valid ? "true" : "false") << ",\n"
+        << "  \"recent_mismatches\": " << recent << ",\n"
+        << "  \"last_learned\": \"" << jsonEscapeSimple(last_learned_app_) << "\",\n"
+        << "  \"last_learned_at\": " << last_learned_at_ << ",\n"
+        << "  \"updated\": " << static_cast<int64_t>(std::time(nullptr)) << "\n"
+        << "}\n";
+}
+
+void VnCharKeyEngine::recordTrace(fcitx::InputContext* ic, bool sensitive, uint32_t sym, const std::string& mode, const std::string& note) {
+    if (!trace_enabled_) return;
+    const std::string prog = ic ? ic->program() : "";
+    std::ostringstream oss;
+    oss << "ts=" << static_cast<int64_t>(std::time(nullptr))
+        << " prog=" << (prog.empty() ? "unknown" : prog)
+        << " mode=" << mode
+        << " key=" << (sensitive ? "hidden" : std::to_string(sym));
+    if (!note.empty()) {
+        oss << " note=" << note;
+    }
+    if (trace_ring_.size() >= kMaxTraceEntries) {
+        trace_ring_.erase(trace_ring_.begin());
+    }
+    trace_ring_.push_back(oss.str());
+}
+
+void VnCharKeyEngine::saveTrace() {
+    const char* home = getenv("HOME");
+    if (!home) return;
+    std::string dir = std::string(home) + "/.config/fcitx5/vncharkey-traces";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::string path = dir + "/trace-" + std::to_string(static_cast<int64_t>(std::time(nullptr))) + ".log";
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) return;
+    for (const auto& line : trace_ring_) {
+        out << line << "\n";
+    }
+}
+
 void VnCharKeyEngine::loadConfig() {
     const char* home = getenv("HOME");
     if (!home) return;
@@ -1005,6 +1175,13 @@ void VnCharKeyEngine::loadConfig() {
                 config_backspace_by_syllable_ = (line.find("True") != std::string::npos || line.find("true") != std::string::npos);
             } else if (line.rfind("MacroPreview=", 0) == 0 || line.rfind("macro_preview=", 0) == 0) {
                 config_macro_preview_ = (line.find("True") != std::string::npos || line.find("true") != std::string::npos);
+            } else if (line.rfind("TypingTrace=", 0) == 0 || line.rfind("typing_trace=", 0) == 0) {
+                trace_enabled_ = (line.find("True") != std::string::npos || line.find("true") != std::string::npos);
+            } else if (line.rfind("HoldEnglishKey=", 0) == 0 || line.rfind("hold_english_key=", 0) == 0) {
+                auto eq = line.find('=');
+                if (eq != std::string::npos) {
+                    config_hold_english_key_ = line.substr(eq + 1);
+                }
             } else if (line.rfind("DebugLogging=", 0) == 0 || line.rfind("debug_logging=", 0) == 0) {
                 config_debug_logging_ = (line.find("True") != std::string::npos || line.find("true") != std::string::npos);
             } else if (line.rfind("DebugLogPath=", 0) == 0 || line.rfind("debug_log_path=", 0) == 0) {
@@ -1092,6 +1269,16 @@ void VnCharKeyEngine::loadConfig() {
         fcitx5_vncharkey_set_debug_logging(ctx, config_debug_logging_, debug_log_path.c_str());
         fcitx5_vncharkey_set_habit_learning_enabled(ctx, config_learn_typing_habits_);
         fcitx5_vncharkey_set_habit_promote_threshold(ctx, config_habit_promote_threshold_);
+    }
+
+    // Check one-shot trace save trigger requested from vncharkey-settings
+    if (home) {
+        std::string trigger = std::string(home) + "/.config/fcitx5/conf/vncharkey-save-trace.trigger";
+        std::error_code tec;
+        if (std::filesystem::exists(trigger, tec)) {
+            saveTrace();
+            std::filesystem::remove(trigger, tec);
+        }
     }
 }
 
@@ -1203,6 +1390,8 @@ void VnCharKeyEngine::saveConfig() {
         out << "BackspaceBySyllable=" << (config_backspace_by_syllable_ ? "True" : "False") << "\n";
         out << "MacroPreview=" << (config_macro_preview_ ? "True" : "False") << "\n";
         out << "DebugLogging=" << (config_debug_logging_ ? "True" : "False") << "\n";
+        out << "TypingTrace=" << (trace_enabled_ ? "True" : "False") << "\n";
+        out << "HoldEnglishKey=" << config_hold_english_key_ << "\n";
         out << "DebugLogPath=" << config_debug_log_path_ << "\n";
         out << "LearnTypingHabits=" << (config_learn_typing_habits_ ? "True" : "False") << "\n";
         out << "HabitPromoteThreshold=" << config_habit_promote_threshold_ << "\n";
@@ -1260,31 +1449,93 @@ void VnCharKeyEngine::keyEvent(const fcitx::InputMethodEntry &entry, fcitx::KeyE
         }
     }
 
+    if (config_hold_english_key_ != "Off" && !config_hold_english_key_.empty()) {
+        const auto rawSym = keyEvent.rawKey().sym();
+        const bool isHoldKey =
+            (config_hold_english_key_ == "RightAlt" && rawSym == FcitxKey_Alt_R) ||
+            (config_hold_english_key_ == "RightCtrl" && rawSym == FcitxKey_Control_R) ||
+            (config_hold_english_key_ == "RightShift" && rawSym == FcitxKey_Shift_R);
+        if (isHoldKey) {
+            hold_english_active_ = !keyEvent.isRelease();
+            if (hold_english_active_) {
+                fcitx5_vncharkey_reset(ctx);
+            }
+            return;
+        }
+        if (hold_english_active_) {
+            fcitx5_vncharkey_reset(ctx);
+            return;
+        }
+    }
+
+    // Check one-shot trace save trigger requested from vncharkey-settings
+    if (const char* home = getenv("HOME")) {
+        std::string trigger = std::string(home) + "/.config/fcitx5/conf/vncharkey-save-trace.trigger";
+        std::error_code tec;
+        if (std::filesystem::exists(trigger, tec)) {
+            saveTrace();
+            std::filesystem::remove(trigger, tec);
+        }
+    }
+
     // Zero-Config Password / PIN / Sensitive Field Protection:
     // Immediately flush any composing buffer and bypass IME completely in password/PIN fields.
     if (isSensitiveContext(ic)) {
+        recordTrace(ic, true, keyEvent.rawKey().sym(), "Bypass", "sensitive");
         fcitx5_vncharkey_reset(ctx);
         return;
     }
 
     std::string mode = getOutputModeForContext(ic);
     if (mode.rfind("Bypass", 0) == 0 || mode == "OFF") {
+        recordTrace(ic, false, keyEvent.rawKey().sym(), mode, "bypass");
         fcitx5_vncharkey_reset(ctx);
         return;
     }
-    const bool isPreeditMode = (mode == "Preedit" || mode == "preedit");
+    bool isPreeditMode = (mode == "Preedit" || mode == "preedit");
+    if (!isPreeditMode) {
+        checkDirectHealth(ic, ctx);
+        mode = getOutputModeForContext(ic);
+        isPreeditMode = (mode == "Preedit" || mode == "preedit");
+    }
+    publishStatus(ic, isPreeditMode ? "Preedit" : "Direct",
+                  (ic && !last_learned_app_.empty() && ic->program() == last_learned_app_)
+                      ? "auto-learned"
+                      : "configured");
 
     auto rawKey = keyEvent.rawKey();
     auto states = rawKey.states();
     auto sym = rawKey.sym();
+    recordTrace(ic, false, sym, isPreeditMode ? "Preedit" : "Direct", "");
 
     // Check if candidate list is currently shown for symbol/emoji picker
     // Quick Selection options:
     // 1. Direct number 1..5 ONLY when current word is not a numeric shortcode prefix (to avoid blocking :100: or :check2:)
     // 2. Or explicitly via Ctrl + 1..5 / Alt + 1..5
+    // 3. Space atomically commits the highlighted candidate followed by a space (inspired by NexKey).
     if (ic && ic->inputPanel().candidateList()) {
         const bool hasCtrl = states.test(fcitx::KeyState::Ctrl);
         const bool hasAlt = states.test(fcitx::KeyState::Alt);
+
+        if (sym == FcitxKey_space && !hasCtrl && !hasAlt && !states.test(fcitx::KeyState::Shift)) {
+            auto clist = ic->inputPanel().candidateList();
+            if (clist && clist->size() > 0) {
+                int idx = clist->cursorIndex();
+                if (idx < 0 || idx >= clist->size()) idx = 0;
+                const auto* symCand = dynamic_cast<const SymbolCandidateWord*>(&clist->candidate(idx));
+                if (symCand && !symCand->symbol().empty()) {
+                    fcitx5_vncharkey_reset(ctx);
+                    std::string atomic = symCand->symbol();
+                    atomic.push_back(' ');
+                    ic->commitString(atomic);
+                    ic->inputPanel().reset();
+                    ic->updatePreedit();
+                    ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+                    keyEvent.filterAndAccept();
+                    return;
+                }
+            }
+        }
 
         if (sym >= FcitxKey_1 && sym <= FcitxKey_5) {
             bool allowNumberSelect = false;
@@ -2037,7 +2288,32 @@ void VnCharKeyEngine::keyEvent(const fcitx::InputMethodEntry &entry, fcitx::KeyE
         } else {
             if (consumed) {
                 if (out_commit && out_commit[0] != '\0') {
-                    ic->commitString(out_commit);
+                    std::string text(out_commit);
+                    size_t move_left = 0;
+                    const size_t pos_cursor = text.find("{cursor}");
+                    const size_t pos_pipe = text.find("$|");
+                    size_t marker_pos = std::string::npos;
+                    size_t marker_len = 0;
+                    if (pos_cursor != std::string::npos && (pos_pipe == std::string::npos || pos_cursor <= pos_pipe)) {
+                        marker_pos = pos_cursor;
+                        marker_len = 8; // strlen("{cursor}")
+                    } else if (pos_pipe != std::string::npos) {
+                        marker_pos = pos_pipe;
+                        marker_len = 2; // strlen("$|")
+                    }
+                    if (marker_pos != std::string::npos) {
+                        const std::string after = text.substr(marker_pos + marker_len);
+                        move_left = utf8CharCount(after);
+                        text.erase(marker_pos, marker_len);
+                    }
+                    ic->commitString(text);
+                    if (move_left > 0) {
+                        is_forwarding_ = true;
+                        for (size_t i = 0; i < move_left; ++i) {
+                            ic->forwardKey(fcitx::Key(FcitxKey_Left));
+                        }
+                        is_forwarding_ = false;
+                    }
                 }
                 keyEvent.filterAndAccept();
             }
@@ -2082,7 +2358,32 @@ void VnCharKeyEngine::keyEvent(const fcitx::InputMethodEntry &entry, fcitx::KeyE
                 }
 
                 if (out_commit && out_commit[0] != '\0') {
-                    ic->commitString(out_commit);
+                    std::string text(out_commit);
+                    size_t move_left = 0;
+                    const size_t pos_cursor = text.find("{cursor}");
+                    const size_t pos_pipe = text.find("$|");
+                    size_t marker_pos = std::string::npos;
+                    size_t marker_len = 0;
+                    if (pos_cursor != std::string::npos && (pos_pipe == std::string::npos || pos_cursor <= pos_pipe)) {
+                        marker_pos = pos_cursor;
+                        marker_len = 8; // strlen("{cursor}")
+                    } else if (pos_pipe != std::string::npos) {
+                        marker_pos = pos_pipe;
+                        marker_len = 2; // strlen("$|")
+                    }
+                    if (marker_pos != std::string::npos) {
+                        const std::string after = text.substr(marker_pos + marker_len);
+                        move_left = utf8CharCount(after);
+                        text.erase(marker_pos, marker_len);
+                    }
+                    ic->commitString(text);
+                    if (move_left > 0) {
+                        is_forwarding_ = true;
+                        for (size_t i = 0; i < move_left; ++i) {
+                            ic->forwardKey(fcitx::Key(FcitxKey_Left));
+                        }
+                        is_forwarding_ = false;
+                    }
                 }
             }
 
