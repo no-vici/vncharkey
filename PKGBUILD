@@ -79,4 +79,3 @@ package() {
   # Cài đặt Neovim integration runtime module
   install -Dm644 data/neovim/lua/vncharkey.lua "$pkgdir/usr/share/nvim/runtime/lua/vncharkey.lua" 2>/dev/null || true
 }
-
