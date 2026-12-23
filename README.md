@@ -321,7 +321,7 @@ Tích hợp bộ máy học thích nghi cục bộ (`habit_learner.rs`) ngay tro
 
 ### 3.14. Đồng Bộ Neovim & Terminal Qua Unix Socket IPC Tức Thì (< 2ms)
 - Bộ gõ trên Linux mở một listener Unix Domain Socket non-blocking (`/tmp/vncharkey.sock`) được cấp quyền riêng tư an toàn `0600`.
-- Module [vncharkey.lua](file:///home/codegpt/antigravity/VnCharKey/data/neovim/lua/vncharkey.lua) trong Neovim tự động kết nối qua `vim.uv.new_pipe()`:
+- Module [vncharkey.lua](data/neovim/lua/vncharkey.lua) trong Neovim tự động kết nối qua `vim.uv.new_pipe()`:
   - Khi rời Insert mode (`InsertLeave`): gửi lệnh `bypass_on` để tắt gõ Tiếng Việt tức thì mà **không làm mất icon VnCharKey** trên khay hệ thống, không bị trễ D-Bus.
   - Khi vào Insert mode (`InsertEnter`): gửi lệnh `bypass_off` để khôi phục Tiếng Việt siêu tốc.
 
